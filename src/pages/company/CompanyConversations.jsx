@@ -438,6 +438,8 @@ export default function CompanyConversations() {
   const [sending, setSending]         = useState(false)
   const [closedLoaded, setClosedLoaded] = useState(false)
   const [attendancesLoaded, setAttendancesLoaded] = useState(false)
+  const [contactsLoaded, setContactsLoaded] = useState(false) // lista já veio do banco ao menos 1x
+  const [sectorsChecked, setSectorsChecked] = useState(false)  // já sabemos se a clínica usa setores
   const [lightbox, setLightbox]       = useState(null)
   const [recording, setRecording]     = useState(false)
   const [recordedAudio, setRecordedAudio] = useState(null) // { base64, mime, duration }
@@ -671,7 +673,11 @@ export default function CompanyConversations() {
   // Abre conversa via ?contact=xxxx (vindo da página Contatos)
   useEffect(() => {
     const target = searchParams.get('contact')
-    if (!target || loadingContacts) return
+    // Espera a lista, as finalizadas, os atendimentos e os setores chegarem.
+    // Antes rodava no 1º render (loadingContacts ainda false, lista vazia): abria
+    // um contato "sintético" na aba errada e, numa clínica com setores, a conversa
+    // de outro setor era fechada em silêncio — vindo da Agenda "não aparecia nada".
+    if (!target || loadingContacts || !contactsLoaded || !closedLoaded || !attendancesLoaded || !sectorsChecked) return
     const cleanTarget = target.replace(/\D/g, '')
     const sessionId = canonSession(cleanTarget)  // sem o 9 extra, casa com o WhatsApp
     const existing = contacts.find(c => sameConversation(c.session_id, sessionId) || c.phone === cleanTarget)
@@ -689,7 +695,7 @@ export default function CompanyConversations() {
     }
     searchParams.delete('contact')
     setSearchParams(searchParams, { replace: true })
-  }, [searchParams, loadingContacts])
+  }, [searchParams, loadingContacts, contactsLoaded, closedLoaded, attendancesLoaded, sectorsChecked])
 
   // Fecha menu de contexto ao clicar fora
   useEffect(() => {
@@ -911,7 +917,16 @@ export default function CompanyConversations() {
   // ela não pode mais ler — sem precisar recarregar a página.
   useEffect(() => {
     if (!selected) return
-    if (!attVisible(attendancesMap[canonSession(selected.session_id)])) setSelected(null)
+    const att = attendancesMap[canonSession(selected.session_id)]
+    if (!attVisible(att)) {
+      setSelected(null)
+      // Avisa o porquê (antes fechava calado e parecia que a conversa "sumiu").
+      setToast({
+        message: `Essa conversa está com ${att?.attendant_name || 'outro atendente'}${att?.sector_name ? ` (setor ${att.sector_name})` : ''}. Peça para transferir pro seu setor.`,
+        color: '#D97706',
+      })
+      setTimeout(() => setToast(null), 6000)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.session_id, attendancesMap, userSector?.id, isAdmin, companyHasSectors])
 
@@ -942,7 +957,7 @@ export default function CompanyConversations() {
     if (!instance) return
     let alive = true
     supabase.from('sectors').select('id').eq('instancia', instance)
-      .then(({ data }) => { if (alive) setCompanyHasSectors((data?.length || 0) > 0) })
+      .then(({ data }) => { if (alive) { setCompanyHasSectors((data?.length || 0) > 0); setSectorsChecked(true) } })
     return () => { alive = false }
   }, [instance])
 
@@ -992,6 +1007,7 @@ export default function CompanyConversations() {
         })
         setContacts([...byCanon.values()])
         setLoadingContacts(false)
+        setContactsLoaded(true)
       })
   }, [instance])
 
