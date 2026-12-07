@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { canSeeScreen } from '../../lib/screenAccess'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   GraduationCap, MessageSquare, History, Calendar, Kanban, BellRing,
@@ -737,10 +738,11 @@ export default function CompanyTutorial() {
   const visibleModules = useMemo(() => {
     return MODULES.filter(m => {
       if (m.key === 'historico' && !aiEnabled) return false
-      if (['admin', 'catalogo', 'financeiro', 'crm'].includes(m.key) && !isAdmin) return false
+      if (m.key === 'admin' && !isAdmin) return false
+      if (['catalogo', 'financeiro', 'crm'].includes(m.key) && !canSeeScreen(session?.user, m.key)) return false
       return true
     })
-  }, [isAdmin, aiEnabled])
+  }, [isAdmin, aiEnabled, session?.user])
 
   const active = visibleModules.find(m => m.key === activeKey) || visibleModules[0]
 

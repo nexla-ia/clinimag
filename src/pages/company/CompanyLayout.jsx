@@ -1,5 +1,6 @@
 import React from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { canSeeScreen, ADMIN_ROUTES } from '../../lib/screenAccess'
 import { useAuth } from '../../context/AuthContext'
 import Sidebar from '../../components/Sidebar'
 import BillingBanner from '../../components/BillingBanner'
@@ -173,6 +174,8 @@ export default function CompanyLayout() {
   }, [instance])
 
   const isAdmin = session?.user?.role === 'admin'
+  // Tela de admin liberada individualmente pra este usuário (users.extra_screens)
+  const canSee = key => canSeeScreen(session?.user, key)
   const aiEnabled = session?.company?.ai_enabled !== false
   const lastSeen = typeof window !== 'undefined' ? localStorage.getItem('nx_news_seen') : null
   const hasNewUpdate = !lastSeen || lastSeen < latestUpdateDate()
@@ -200,12 +203,12 @@ export default function CompanyLayout() {
       item('contatos', { to: '/painel/contatos', icon: Contact2, label: 'Pacientes' }),
       item('agenda', { to: '/painel/agenda', icon: Calendar, label: 'Agenda' }),
       item('kanban', { to: '/painel/atividades', icon: Kanban, label: 'Kanban' }),
-      ...(isAdmin ? [item('crm', { to: '/painel/crm', icon: GitMerge, label: 'CRM' })] : []),
-      ...(isAdmin ? [item('financeiro', { to: '/painel/financeiro', icon: DollarSign, label: 'Financeiro' })] : []),
-      ...(isAdmin ? [item('catalogo', { to: '/painel/catalogo', icon: Stethoscope, label: 'Catálogo Clínico' })] : []),
+      ...(canSee('crm') ? [item('crm', { to: '/painel/crm', icon: GitMerge, label: 'CRM' })] : []),
+      ...(canSee('financeiro') ? [item('financeiro', { to: '/painel/financeiro', icon: DollarSign, label: 'Financeiro' })] : []),
+      ...(canSee('catalogo') ? [item('catalogo', { to: '/painel/catalogo', icon: Stethoscope, label: 'Catálogo Clínico' })] : []),
     ] },
     { title: 'Análise', items: [
-      ...(isAdmin ? [item('metricas', { to: '/painel/metricas', icon: BarChart2, label: 'Métricas' })] : []),
+      ...(canSee('metricas') ? [item('metricas', { to: '/painel/metricas', icon: BarChart2, label: 'Métricas' })] : []),
     ] },
     { title: 'Conta & Ajuda', items: [
       ...(isAdmin ? [{ to: '/painel/admin', icon: Settings2, label: 'Administração' }] : []),
@@ -233,6 +236,9 @@ export default function CompanyLayout() {
   ]
   const lockedModule = (ROUTE_MODULE.find(([p]) => location.pathname === p || location.pathname.startsWith(p + '/')) || [])[1]
   const routeLocked = lockedModule && !mod(lockedModule)
+  // Tela de admin aberta pela URL por quem não tem permissão → volta pras conversas.
+  const adminRoute = ADMIN_ROUTES.find(([p]) => location.pathname === p || location.pathname.startsWith(p + '/'))
+  const routeForbidden = !!adminRoute && !canSeeScreen(session?.user, adminRoute[1])
 
   if (blocked) {
     return <BlockedScreen company={session?.company} onLogout={logout} />
@@ -263,7 +269,8 @@ export default function CompanyLayout() {
         </div>
         <BillingBanner company={session?.company} />
         <main className="company-main">
-          {routeLocked ? <ModuleLockedScreen moduleKey={lockedModule} /> : <Outlet />}
+          {routeForbidden ? <Navigate to="/painel/conversas" replace />
+            : routeLocked ? <ModuleLockedScreen moduleKey={lockedModule} /> : <Outlet />}
         </main>
       </div>
       <SupportWidget

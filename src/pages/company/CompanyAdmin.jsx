@@ -8,6 +8,8 @@ import LimitReachedModal from '../../components/LimitReachedModal'
 import { getEffectiveLimits, reachedLimit, upgradeMessage, formatLimit, PLAN_DEFAULTS, UNLIMITED } from '../../lib/planLimits'
 import { computeBillingStatus, fmtMoney, fmtDateBR, statusBadge, BILLING_STATUS } from '../../lib/billing'
 import { Plus, X, UserMinus, RefreshCw, UserCheck, UserX, Pencil, QrCode, Wifi, WifiOff, LogOut, Trash2, Lock, Bell, Crown, Sparkles, TrendingUp, ArrowUpRight, Calendar as CalendarIcon, Users as UsersIcon, Stethoscope, Layers, Tag as TagIcon, Check } from 'lucide-react'
+import ScreenAccessPicker from '../../components/ScreenAccessPicker'
+import { loadExtraScreens, saveExtraScreens } from '../../lib/screenAccess'
 import './Company.css'
 
 const SECTOR_COLORS = ['#2563EB', '#16A34A', '#7C3AED', '#DC2626', '#D97706', '#0891B2']
@@ -324,9 +326,11 @@ export default function CompanyAdmin() {
   }
 
   function openEditUser(user) {
-    setEditUserForm({ name: user.name, email: user.email, password: '', role: user.role })
+    setEditUserForm({ name: user.name, email: user.email, password: '', role: user.role, extra_screens: [] })
     setEditUserErr('')
     setEditUserModal(user)
+    loadExtraScreens(supabase, user.id).then(screens =>
+      setEditUserForm(p => ({ ...p, extra_screens: screens })))
   }
 
   async function handleEditUser() {
@@ -346,6 +350,9 @@ export default function CompanyAdmin() {
       })
       if (pwErr) { setSaving(false); setEditUserErr('Erro ao atualizar senha: ' + pwErr.message); return }
     }
+    const exErr = await saveExtraScreens(supabase, editUserModal.id,
+      editUserForm.role === 'admin' ? [] : (editUserForm.extra_screens || []))
+    if (exErr) { setSaving(false); setEditUserErr(exErr); return }
     setSaving(false)
     setUsers(prev => prev.map(u => u.id === editUserModal.id
       ? { ...u, name: editUserForm.name, email: editUserForm.email, role: editUserForm.role }
@@ -1302,6 +1309,9 @@ export default function CompanyAdmin() {
                   <option value="admin">Admin — acesso completo + configurações</option>
                 </select>
               </div>
+              <ScreenAccessPicker role={editUserForm.role} labelStyle={labelStyle}
+                value={editUserForm.extra_screens || []}
+                onChange={v => setEditUserForm(p => ({ ...p, extra_screens: v }))} />
             </div>
             <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid var(--border)' }}>
               {editUserErr && <div style={{ color: '#DC2626', fontSize: 12, marginBottom: 10 }}>{editUserErr}</div>}

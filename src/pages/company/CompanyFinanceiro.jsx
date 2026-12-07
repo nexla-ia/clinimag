@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
+import { canSeeScreen } from '../../lib/screenAccess'
 // Relatório financeiro (saiu da tela de Métricas e mora aqui agora).
 const CompanyMetrics = lazy(() => import('./CompanyMetrics'))
 import {
@@ -296,7 +297,8 @@ function GroupRow({ item, catMap, bankMap, expanded, onToggle, onPaidGroup, onPa
 export default function CompanyFinanceiro() {
   const { session } = useAuth()
   const instance = session?.company?.instance
-  const isAdmin = session?.user?.role === 'admin'
+  // Admin, ou operador com a tela Financeiro liberada (users.extra_screens)
+  const isAdmin = canSeeScreen(session?.user, 'financeiro')
 
   const [tab, setTab] = useState('visaogeral')
   const [transactions, setTransactions] = useState([])
@@ -1087,7 +1089,7 @@ export default function CompanyFinanceiro() {
       <div style={{ width: 64, height: 64, borderRadius: 16, background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Lock size={28} color={C.muted} /></div>
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontWeight: 700, fontSize: 17, color: C.navy, marginBottom: 6 }}>Acesso restrito</div>
-        <div style={{ fontSize: 13, color: C.muted }}>Apenas administradores podem acessar o módulo financeiro.</div>
+        <div style={{ fontSize: 13, color: C.muted }}>Apenas administradores (ou quem tiver a tela liberada) podem acessar o módulo financeiro.</div>
       </div>
     </div>
   )

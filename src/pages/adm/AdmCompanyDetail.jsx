@@ -5,6 +5,8 @@ import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { ArrowLeft, Plus, X, UserCheck, UserX, RefreshCw, Pencil, Settings, Layers, UserMinus, Trash2 } from 'lucide-react'
 import AdmCompanyBilling from './AdmCompanyBilling'
+import ScreenAccessPicker from '../../components/ScreenAccessPicker'
+import { loadExtraScreens } from '../../lib/screenAccess'
 import './Adm.css'
 
 const SECTOR_COLORS = [
@@ -151,9 +153,11 @@ export default function AdmCompanyDetail() {
   }
 
   function openEdit(user) {
-    setEditForm({ name: user.name, email: user.email, password: '', role: user.role })
+    setEditForm({ name: user.name, email: user.email, password: '', role: user.role, extra_screens: [] })
     setEditErr('')
     setEditModal(user)
+    loadExtraScreens(supabase, user.id).then(screens =>
+      setEditForm(p => ({ ...p, extra_screens: screens })))
   }
 
   async function handleDeleteUser() {
@@ -473,6 +477,9 @@ export default function AdmCompanyDetail() {
                   <option value="viewer">Viewer — somente leitura</option>
                 </select>
               </div>
+              <ScreenAccessPicker role={editForm.role} labelStyle={labelStyle}
+                value={editForm.extra_screens || []}
+                onChange={v => setEditForm(p => ({ ...p, extra_screens: v }))} />
             </div>
 
             <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid var(--border)' }}>

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
+import { saveExtraScreens } from '../lib/screenAccess'
 
 // ─── Mock data (contacts/conversations/alerts — migrar para API depois) ────────
 export const mockContacts = {
@@ -136,7 +137,24 @@ export function AuthProvider({ children }) {
         logout()
         return
       }
-      if (!companyData) return
+      // Telas liberadas individualmente (users.extra_screens). Query separada:
+      // se a coluna ainda não existir, só ignora.
+      if (!session.user?.master) {
+        try {
+          const { data: ex, error: exErr } = await supabase.from('users')
+            .select('extra_screens').eq('id', session.user.id).maybeSingle()
+          if (alive && !exErr) {
+            const next = Array.isArray(ex?.extra_screens) ? ex.extra_screens : []
+            setSession(prev => {
+              if (!prev?.user) return prev
+              const cur = prev.user.extra_screens || []
+              if (cur.length === next.length && cur.every((k, i) => k === next[i])) return prev
+              return { ...prev, user: { ...prev.user, extra_screens: next } }
+            })
+          }
+        } catch {}
+      }
+      if (!alive || !companyData) return
       // Atualiza a sessão só se algo relevante mudou (evita re-render à toa).
       setSession(prev => {
         if (!prev?.company) return prev
@@ -423,6 +441,11 @@ export function AuthProvider({ children }) {
     }
     const { error } = await supabase.from('users').update(updates).eq('id', userId)
     if (error) return { ok: false, error: error.message }
+
+    if (Array.isArray(userData.extra_screens)) {
+      const exErr = await saveExtraScreens(supabase, userId, userData.role === 'admin' ? [] : userData.extra_screens)
+      if (exErr) return { ok: false, error: exErr }
+    }
 
     if (userData.password) {
       const { error: pwErr } = await supabase.rpc('update_user_password', {
