@@ -923,6 +923,9 @@ export default function CompanyConversations() {
   // ela não pode mais ler — sem precisar recarregar a página.
   useEffect(() => {
     if (!selected) return
+    // Finalizada é de todos: abrir pelos Finalizados nunca trava por setor
+    // (mesmo se a tela ainda tiver o atendimento antigo em memória).
+    if (closedMap[canonSession(selected.session_id)]) return
     const att = attendancesMap[canonSession(selected.session_id)]
     if (!attVisible(att)) {
       setSelected(null)
@@ -934,7 +937,7 @@ export default function CompanyConversations() {
       setTimeout(() => setToast(null), 6000)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.session_id, attendancesMap, userSector?.id, isAdmin, companyHasSectors])
+  }, [selected?.session_id, attendancesMap, closedMap, userSector?.id, isAdmin, companyHasSectors])
 
   // Carrega atendimentos ativos (quem está em qual setor + atendente)
   useEffect(() => {
@@ -1334,6 +1337,22 @@ export default function CompanyConversations() {
           if (!p.new) return
           setClosedMap(prev => ({ ...prev, [canonSession(p.new.session_id)]: p.new.reason || 'resolvido' }))
           setSelected(prev => prev?.session_id === p.new.session_id ? null : prev)
+        }
+      )
+      // Reaberta (por outra pessoa no "Reabrir conversa" ou pelo paciente que
+      // mandou mensagem nova): sai de Finalizados e volta pra Recepção na tela
+      // de todo mundo. Antes só o INSERT era ouvido e as outras telas ficavam
+      // com a conversa presa em Finalizados até trocar de aba.
+      .on('postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'conversations', filter: `instancia=eq.${instance}` },
+        (p) => {
+          const sid = p.old?.session_id
+          if (!sid) return
+          setClosedMap(prev => {
+            const k = canonSession(sid)
+            if (!(k in prev)) return prev
+            const n = { ...prev }; delete n[k]; return n
+          })
         }
       )
       .subscribe()
