@@ -899,14 +899,20 @@ export default function CompanyConversations() {
   }
 
   // Quem pode LER uma conversa assumida (att = registro de atendimento):
-  //  - admin vê tudo
+  //  - a conversa é MINHA (eu assumi) → sempre vejo, mesmo se mudei de setor
+  //    depois (antes a pessoa perdia as próprias conversas ao entrar num setor)
+  //  - admin SEM setor = supervisor → vê tudo
+  //  - admin COLOCADO num setor trabalha como atendente daquele setor: não vê
+  //    o que outro setor assumiu (evita duas pessoas "batendo" na mesma conversa)
   //  - clínica sem setores → pool compartilhado (todo mundo vê)
   //  - tem setor → só as conversas do SEU setor
   //  - sem setor numa clínica COM setores (ex: removido do setor) → só o que
   //    não pertence a nenhum setor; conversas de setor ficam bloqueadas
+  const myEmailLc = String(session?.user?.email || '').toLowerCase()
   const attVisible = (att) => {
     if (!att) return true
-    if (isAdmin) return true
+    if (myEmailLc && String(att.attendant_email || '').toLowerCase() === myEmailLc) return true
+    if (isAdmin && !userSector) return true
     if (!companyHasSectors) return true
     if (userSector) return att.sector_id === userSector.id
     return att.sector_id == null
@@ -2610,7 +2616,7 @@ export default function CompanyConversations() {
 
   const tabList = [
     { id: 'recepcao',    label: 'Recepção',              icon: Inbox,      count: recepcao.length },
-    { id: 'meu-setor',  label: isAdmin ? 'Setores' : 'Meu setor', icon: UserCheck, count: meuSetor.length },
+    { id: 'meu-setor',  label: isAdmin && !userSector ? 'Setores' : 'Meu setor', icon: UserCheck, count: meuSetor.length },
     { id: 'finalizados', label: 'Finalizados',            icon: Archive,    count: finalizados.length },
   ]
 

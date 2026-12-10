@@ -485,7 +485,9 @@ function InstagramInbox() {
   const closed = new Set(Object.keys(closedMap))
   const recepcao    = contacts.filter(c => !closed.has(c.session_id) && !attendancesMap[c.session_id])
   const meuSetor    = contacts.filter(c => !closed.has(c.session_id) && attendancesMap[c.session_id] &&
-    (isAdmin || !userSector || attendancesMap[c.session_id].sector_id === userSector.id))
+    // Igual ao WhatsApp: a conversa é minha → vejo; admin num setor só vê o setor dele.
+    (!userSector || attendancesMap[c.session_id].sector_id === userSector.id ||
+      String(attendancesMap[c.session_id].attendant_email || '').toLowerCase() === String(session?.user?.email || '').toLowerCase()))
   const finalizados = contacts.filter(c => closed.has(c.session_id))
 
   const tabList = [
