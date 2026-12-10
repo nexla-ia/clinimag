@@ -222,11 +222,51 @@ function sniffDoc(b64) {
   return { type: 'doc', mime: 'application/zip', ext: 'zip', label: 'ARQ', color: '#6B7280' }
 }
 
+// Arquivo anexado é áudio? Devolve o mime (pelo tipo do navegador ou, se vier
+// vazio — comum com .opus/.ogg no Windows —, pela extensão). null = não é áudio.
+const AUDIO_EXT_MIME = {
+  ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', mp3: 'audio/mpeg',
+  m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', amr: 'audio/amr',
+  weba: 'audio/webm', flac: 'audio/flac',
+}
+function audioMimeOf(file) {
+  const t = (file?.type || '').toLowerCase()
+  if (t.startsWith('audio/')) return t
+  const ext = String(file?.name || '').toLowerCase().split('.').pop()
+  return AUDIO_EXT_MIME[ext] || null
+}
+// Duração (s) do arquivo de áudio, lida pelo próprio navegador. 0 se não der.
+function audioDurationOf(file) {
+  return new Promise(resolve => {
+    try {
+      const url = URL.createObjectURL(file)
+      const a = new Audio()
+      const done = (v) => { URL.revokeObjectURL(url); resolve(v) }
+      a.preload = 'metadata'
+      a.onloadedmetadata = () => done(Number.isFinite(a.duration) ? Math.round(a.duration) : 0)
+      a.onerror = () => done(0)
+      setTimeout(() => done(0), 4000)
+      a.src = url
+    } catch { resolve(0) }
+  })
+}
+
 function detectMedia(b64) {
   if (!b64 || b64.length < 10) return null
   if (b64.startsWith('T2dn')) return { type: 'audio', mime: 'audio/ogg' }
   if (b64.startsWith('//uQ') || b64.startsWith('SUQz')) return { type: 'audio', mime: 'audio/mpeg' }
   if (b64.startsWith('GkXf')) return { type: 'audio', mime: 'audio/webm' }
+  // Cabeçalhos de áudio de arquivo anexado (mp3 sem ID3, AAC, WAV, M4A).
+  try {
+    const h = atob(b64.slice(0, 16))
+    const b0 = h.charCodeAt(0), b1 = h.charCodeAt(1)
+    if (b0 === 0xFF && (b1 & 0xE0) === 0xE0) {
+      return { type: 'audio', mime: (b1 & 0x06) === 0 ? 'audio/aac' : 'audio/mpeg' }
+    }
+    if (h.startsWith('RIFF') && h.slice(8, 12) === 'WAVE') return { type: 'audio', mime: 'audio/wav' }
+    if (h.slice(4, 8) === 'ftyp' && /^M4[AB] /.test(h.slice(8, 12))) return { type: 'audio', mime: 'audio/mp4' }
+    if (h.startsWith('#!AMR')) return { type: 'audio', mime: 'audio/amr' }
+  } catch {}
   if (b64.startsWith('/9j/')) return { type: 'image', mime: 'image/jpeg' }
   if (b64.startsWith('iVBOR')) return { type: 'image', mime: 'image/png' }
   if (b64.startsWith('UklGR')) return { type: 'image', mime: 'image/webp' }
@@ -1933,6 +1973,17 @@ export default function CompanyConversations() {
       bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk))
     }
     const base64 = btoa(bin)
+    // Arquivo de ÁUDIO (ex.: baixou o áudio e anexou pelo clipe) vai pelo
+    // mesmo caminho do áudio gravado. Antes ia como "arquivo genérico" e o n8n
+    // mandava a mensagem vazia pro WhatsApp (caso Avivar, 10/12).
+    const audioMime = audioMimeOf(file)
+    if (audioMime) {
+      if (recording) await stopRecording({ persistPreview: false })
+      const duration = await audioDurationOf(file)
+      setRecordedAudio({ base64, mime: audioMime, duration, name: file.name || null })
+      setRecordTime(duration || 0)
+      return
+    }
     const kind = file.type.startsWith('image/') ? 'image'
       : file.type === 'application/pdf' ? 'pdf'
       : file.type.startsWith('video/') ? 'video'
@@ -3882,7 +3933,7 @@ export default function CompanyConversations() {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept="image/*,application/pdf,video/*"
+                    accept="image/*,application/pdf,video/*,audio/*,.ogg,.opus,.mp3,.m4a"
                     style={{ display: 'none' }}
                     onChange={handlePickFile}
                   />
