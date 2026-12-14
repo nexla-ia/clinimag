@@ -162,9 +162,27 @@ export default function CompanyAdmin() {
     setQrErr('')
     setQrBase64(null)
     try {
-      const res = await fetch(`${evolutionUrl}/instance/connect/${instance}`, {
-        headers: { apikey: apiKey },
-      })
+      // Rede instável (ou bloqueio pontual) dá "Failed to fetch" na 1ª — tenta
+      // de novo antes de desistir, com timeout pra não ficar girando pra sempre.
+      let res = null
+      let lastErr = null
+      for (let attempt = 0; attempt < 3 && !res; attempt++) {
+        if (attempt) await new Promise(r => setTimeout(r, 1500 * attempt))
+        const ctrl = new AbortController()
+        const to = setTimeout(() => ctrl.abort(), 20000)
+        try {
+          res = await fetch(`${evolutionUrl}/instance/connect/${instance}`, {
+            headers: { apikey: apiKey }, signal: ctrl.signal, cache: 'no-store',
+          })
+        } catch (err) { lastErr = err } finally { clearTimeout(to) }
+      }
+      if (!res) {
+        throw new Error(
+          'não foi possível falar com o servidor do WhatsApp a partir desta rede/navegador. ' +
+          'Tente de novo, outro navegador (ou aba anônima, sem bloqueador de anúncios) ou outra internet (ex.: 4G).' +
+          (lastErr?.name === 'AbortError' ? ' (tempo esgotado)' : '')
+        )
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       const b64 = data?.base64 || data?.qrcode?.base64 || data?.qrcode || null
